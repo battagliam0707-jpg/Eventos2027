@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa Interactivo de Ferias y Acciones Internacionales 2027 (ARGENPROM + DNPEX)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tipografía Institucional: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- D3.js y TopoJSON -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#F8FAFC',
+            argenprom: {
+              dark: '#1E40AF',
+              mid: '#1D4ED8',
+              light: '#93C5FD',
+              soft: '#EFF6FF',
+            },
+            dnpex: {
+              dark: '#B45309',
+              mid: '#D97706',
+              light: '#FCD34D',
+              soft: '#FFFBEB',
+            },
+            mixed: {
+              dark: '#6D28D9',
+              mid: '#7C3AED',
+              light: '#C4B5FD',
+              soft: '#F5F3FF',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body {
+      background-color: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Personalización de scrollbars finos */
+    .thin-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: #F1F5F9;
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Slider cronológico personalizado */
+    input[type="range"].timeline-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].timeline-slider::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #DBEAFE 0%, #E0E7FF 50%, #FEF3C7 100%);
+      border: 1px solid #CBD5E1;
+    }
+    input[type="range"].timeline-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 22px;
+      width: 22px;
+      border-radius: 50%;
+      background: #1E40AF;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+      margin-top: -8px;
+      transition: transform 0.15s ease, background-color 0.2s ease;
+    }
+    input[type="range"].timeline-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #1D4ED8;
+    }
+    input[type="range"].timeline-slider::-moz-range-track {
+      height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #DBEAFE 0%, #E0E7FF 50%, #FEF3C7 100%);
+      border: 1px solid #CBD5E1;
+    }
+    input[type="range"].timeline-slider::-moz-range-thumb {
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      background: #1E40AF;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+    }
+
+    /* Pulso de marcadores en mapa */
+    @keyframes pulseHalo {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.75;
+      }
+      70% {
+        transform: scale(2.15);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(2.15);
+        opacity: 0;
+      }
+    }
+    .marker-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseHalo 2.4s infinite cubic-bezier(0.24, 0, 0.38, 1);
+      pointer-events: none;
+    }
+
+    /* Etiquetas tipográficas en SVG */
+    .map-label-group {
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .country-path {
+      transition: fill 0.28s ease, stroke 0.2s ease;
+    }
+    .country-path:hover {
+      filter: brightness(0.95);
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F8FAFC] text-slate-900 select-none">
+
+  <!-- ENCABEZADO INSTITUCIONAL Y CONTROLES GLOBALES -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 lg:px-6 flex-shrink-0 z-20 shadow-xs">
+    <div class="max-w-[1920px] mx-auto flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
+      
+      <!-- Título y subtítulo -->
+      <div class="flex items-start sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1E40AF] via-[#4338CA] to-[#D97706] flex items-center justify-center text-white shadow-sm flex-shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+          </div>
+          <div>
+            <h1 class="font-display font-bold text-base sm:text-lg lg:text-xl text-slate-900 tracking-tight leading-tight">
+              Mapa Interactivo de Ferias y Acciones Internacionales 2027
+              <span class="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-slate-500 ml-1">
+                (<span class="text-[#1E40AF]">ARGENPROM</span> + <span class="text-[#B45309]">DNPEX</span>)
+              </span>
+            </h1>
+            <p class="text-xs text-slate-500 hidden sm:block">
+              Exploración geoespacial y cronológica mensual • 111 acciones comerciales en 5 continentes
+            </p>
+          </div>
+        </div>
+
+        <!-- KPI rápido en móvil -->
+        <div class="flex xl:hidden items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">
+          <span id="mobileKpiCount" class="text-slate-900">0</span>
+          <span class="text-slate-500">acciones</span>
+        </div>
+      </div>
+
+      <!-- Barra de Filtros Rápidos + Etiquetas + KPIs -->
+      <div class="flex flex-wrap items-center gap-2 lg:gap-3">
+        
+        <!-- Filtro Responsable -->
+        <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-medium" role="group" aria-label="Filtrar por responsable">
+          <button data-origin="ALL" class="origin-btn px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-xs font-semibold transition">
+            Todos
+          </button>
+          <button data-origin="ARGENPROM" class="origin-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-[#1E40AF] flex items-center gap-1.5 transition">
+            <span class="w-2 h-2 rounded-full bg-[#1D4ED8]"></span>
+            ARGENPROM
+          </button>
+          <button data-origin="DNPEX" class="origin-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-[#B45309] flex items-center gap-1.5 transition">
+            <span class="w-2 h-2 rounded-full bg-[#D97706]"></span>
+            DNPEX
+          </button>
+        </div>
+
+        <!-- Filtro Sector -->
+        <div class="relative">
+          <select id="sectorFilter" aria-label="Filtrar por sector" class="appearance-none bg-white border border-slate-200 hover:border-slate-300 rounded-xl pl-3 pr-8 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer">
+            <option value="ALL">Todos los sectores</option>
+            <option value="Agro y Alimentos">Agro y Alimentos</option>
+            <option value="Industria">Industria</option>
+            <option value="Industrias Creativas">Industrias Creativas</option>
+            <option value="Servicios Basados en Conocimiento">Servicios Basados en Conocimiento</option>
+            <option value="Innovación">Innovación</option>
+          </select>
+          <svg class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M6 9l6 6 6-6"></path>
+          </svg>
+        </div>
+
+        <!-- Toggle Etiquetas Tipográficas en Mapa -->
+        <button id="toggleLabelsBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/70 text-[#1E40AF] text-xs font-semibold hover:bg-blue-100/80 transition cursor-pointer" title="Mostrar u ocultar tipografía de responsable y acción sobre el mapa">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M4 7V4h16v3M9 20h6M12 4v16"></path>
+          </svg>
+          <span>Etiquetas: <strong id="labelToggleState">ON</strong></span>
+        </button>
+
+        <!-- Resumen KPIs Desktop -->
+        <div class="hidden xl:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs">
+          <div class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-semibold text-slate-800">
+            Total: <span id="kpiTotal" class="font-bold text-slate-950">0</span>
+          </div>
+          <div class="px-2.5 py-1 rounded-lg bg-[#EFF6FF] border border-blue-200 font-semibold text-[#1E40AF]">
+            ARGENPROM: <span id="kpiArgenprom" class="font-bold">0</span>
+          </div>
+          <div class="px-2.5 py-1 rounded-lg bg-[#FFFBEB] border border-amber-200 font-semibold text-[#B45309]">
+            DNPEX: <span id="kpiDnpex" class="font-bold">0</span>
+          </div>
+          <div class="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-600">
+            Países: <span id="kpiCountries" class="font-bold text-slate-900">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- BARRA CRONOLÓGICA INTERACTIVA (SLIDER + CARRUSEL DE MESES) -->
+  <section class="bg-white border-b border-slate-200 px-4 py-2 lg:px-6 flex-shrink-0 z-10">
+    <div class="max-w-[1920px] mx-auto flex flex-col gap-2">
+      
+      <!-- Fila superior: Controles de reproducción + Slider continuo + Mes activo -->
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Botones Anterior / Play-Pausa / Siguiente -->
+        <div class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button id="prevMonthBtn" type="button" class="p-1.5 rounded-lg hover:bg-white text-slate-700 hover:text-slate-900 transition cursor-pointer" title="Mes anterior">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path d="M15 18l-6-6 6-6"></path>
+            </svg>
+          </button>
+          <button id="playPauseBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1E40AF] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-xs transition cursor-pointer" title="Reproducir recorrido mensual automático">
+            <svg id="playIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"></path>
+            </svg>
+            <svg id="pauseIcon" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path>
+            </svg>
+            <span id="playBtnText">Reproducir</span>
+          </button>
+          <button id="nextMonthBtn" type="button" class="p-1.5 rounded-lg hover:bg-white text-slate-700 hover:text-slate-900 transition cursor-pointer" title="Mes siguiente">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path d="M9 18l6-6-6-6"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Slider continuo de Enero a Diciembre + A/C + Todos -->
+        <div class="flex-1 min-w-[200px] flex items-center gap-3">
+          <span class="text-[11px] font-semibold text-slate-400 hidden md:inline">ENE</span>
+          <input id="monthSlider" type="range" min="0" max="13" step="1" value="0" aria-label="Deslizador cronológico de meses" class="timeline-slider w-full" />
+          <span class="text-[11px] font-semibold text-slate-400 hidden md:inline">TODOS</span>
+        </div>
+
+        <!-- Indicador prominente del período seleccionado -->
+        <div class="flex items-center gap-2 bg-slate-900 text-white px-3 py-1 rounded-xl text-xs font-display font-bold tracking-wide shadow-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="activePeriodBadge">01 - Enero 2027</span>
+        </div>
+      </div>
+
+      <!-- Fila inferior: Carrusel horizontal scrollable con botones por cada mes -->
+      <div id="monthPillsContainer" class="flex items-center gap-1.5 overflow-x-auto thin-scroll pb-0.5">
+        <!-- Generado dinámicamente por JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- CONTENIDO PRINCIPAL: MAPA MUNDIAL + PANEL LATERAL DE DETALLE -->
+  <main class="flex-1 min-h-0 max-w-[1920px] w-full mx-auto p-3 lg:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 overflow-hidden">
+    
+    <!-- COLUMNA IZQUIERDA (MAPA MUNDIAL D3 + TOPOJSON) -->
+    <div class="lg:col-span-8 xl:col-span-9 bg-white rounded-2xl border border-slate-200 shadow-xs relative flex flex-col min-h-[430px] lg:min-h-0 overflow-hidden">
+      
+      <!-- Controles superiores flotantes sobre el mapa: Enfoque regional + Zoom -->
+      <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        
+        <!-- Botones de enfoque regional -->
+        <div class="inline-flex items-center gap-1 bg-white/95 backdrop-blur-xs p-1 rounded-xl border border-slate-200 shadow-sm pointer-events-auto text-xs font-medium">
+          <button data-region="WORLD" class="region-btn px-2.5 py-1 rounded-lg bg-slate-900 text-white font-semibold transition cursor-pointer">Mundo</button>
+          <button data-region="AMERICAS" class="region-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer">América</button>
+          <button data-region="EUROPE" class="region-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer">Europa</button>
+          <button data-region="ASIA" class="region-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer">Asia</button>
+        </div>
+
+        <!-- Controles de Zoom -->
+        <div class="inline-flex items-center gap-1 bg-white/95 backdrop-blur-xs p-1 rounded-xl border border-slate-200 shadow-sm pointer-events-auto">
+          <button id="zoomInBtn" type="button" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-700 font-bold text-sm transition cursor-pointer" title="Acercar (+)">+</button>
+          <button id="zoomOutBtn" type="button" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-700 font-bold text-sm transition cursor-pointer" title="Alejar (-)">−</button>
+          <div class="w-px h-4 bg-slate-200 mx-0.5"></div>
+          <button id="zoomResetBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-600 text-xs font-medium transition cursor-pointer" title="Restablecer vista global">Resetear</button>
+        </div>
+      </div>
+
+      <!-- Contenedor SVG del Mapa -->
+      <div id="mapWrapper" class="flex-1 w-full h-full relative bg-[#F1F5F9]/60 cursor-grab active:cursor-grabbing">
+        <div id="mapLoader" class="absolute inset-0 flex flex-col items-center justify-center bg-white/90 z-20 gap-2">
+          <div class="w-8 h-8 border-3 border-[#1E40AF] border-t-transparent rounded-full animate-spin"></div>
+          <p class="text-xs font-medium text-slate-600">Cargando cartografía mundial 2027...</p>
+        </div>
+        <svg id="worldMapSvg" class="w-full h-full block"></svg>
+      </div>
+
+      <!-- Leyenda institucional flotante inferior izquierda -->
+      <div class="absolute bottom-3 left-3 z-10 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-3 py-2 shadow-sm pointer-events-auto max-w-[92%]">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-slate-700">
+          <div class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-sm bg-[#93C5FD] border border-[#1E40AF] inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#1D4ED8] border border-white shadow-xs inline-block -ml-2"></span>
+            <span><strong class="text-[#1E40AF]">ARGENPROM</strong> (País y ciudad)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-sm bg-[#FCD34D] border border-[#B45309] inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#D97706] border border-white shadow-xs inline-block -ml-2"></span>
+            <span><strong class="text-[#B45309]">DNPEX</strong> (País y ciudad/capital)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-sm bg-[#C4B5FD] border border-[#6D28D9] inline-block"></span>
+            <span><strong class="text-[#6D28D9]">Ambos responsables</strong> en el país</span>
+          </div>
+          <div class="hidden sm:flex items-center gap-1.5 text-slate-500">
+            <span class="w-3 h-3 rounded-sm bg-[#E2E8F0] border border-slate-300 inline-block"></span>
+            <span>Sin actividad en el período</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tarjeta flotante de detalle al seleccionar punto/evento en el mapa -->
+      <div id="mapDetailCard" class="hidden absolute bottom-3 right-3 z-20 w-80 max-w-[calc(100%-1.5rem)] bg-white rounded-2xl border border-slate-200 shadow-lg p-3.5 transition-all">
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div>
+            <span id="detailCardLocation" class="text-[11px] font-bold uppercase tracking-wider text-slate-400">CIUDAD, PAÍS</span>
+            <h3 id="detailCardHeader" class="font-display font-bold text-sm text-slate-900">Eventos en esta ubicación</h3>
+          </div>
+          <button id="closeDetailCardBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer" title="Cerrar detalle">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div id="detailCardList" class="space-y-2 max-h-52 overflow-y-auto thin-scroll pr-1">
+          <!-- Contenido dinámico -->
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUMNA DERECHA (PANEL LATERAL SINCRONIZADO DE ACCIONES) -->
+    <aside class="lg:col-span-4 xl:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col min-h-[360px] lg:min-h-0 overflow-hidden">
+      
+      <!-- Cabecera del panel lateral -->
+      <div class="p-3.5 border-b border-slate-200 bg-slate-50/70 flex-shrink-0">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="font-display font-bold text-sm text-slate-900">Agenda del Período</h2>
+            <p id="sidebarSubtitle" class="text-xs text-slate-500">Mostrando eventos de 01 - Enero</p>
+          </div>
+          <span id="sidebarCountBadge" class="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-xs font-bold">0</span>
+        </div>
+
+        <!-- Buscador rápido dentro de la lista -->
+        <div class="relative">
+          <input id="searchInput" type="text" placeholder="Buscar feria, ciudad, país o sector..." class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+          <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Lista scrollable de eventos -->
+      <div id="eventsListContainer" class="flex-1 overflow-y-auto thin-scroll p-3 space-y-2.5">
+        <!-- Tarjetas generadas dinámicamente -->
+      </div>
+    </aside>
+  </main>
+
+  <!-- TOOLTIP FLOTANTE AL PASAR EL CURSOR -->
+  <div id="mapTooltip" class="fixed pointer-events-none z-50 hidden bg-slate-900/95 text-white rounded-xl px-3 py-2 text-xs shadow-xl border border-slate-700 max-w-xs backdrop-blur-xs">
+    <!-- Contenido dinámico -->
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DATASET COMPLETO DE 111 REGISTROS (ARGENPROM + DNPEX 2027)
+    // =========================================================================
+    const EVENTS_DATA = [
+      {"id": 1, "o": "ARGENPROM", "f": "ESTE ARTE 2027", "d": "05/01/2027", "h": "08/01/2027", "di": 4, "m": "01 - Enero", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Punta del Este", "p": "Uruguay", "r": "América del Sur", "iso": "858", "lon": -54.95, "lat": -34.9667},
+      {"id": 2, "o": "ARGENPROM", "f": "HEIMTEXTIL 2027", "d": "12/01/2027", "h": "15/01/2027", "di": 4, "m": "01 - Enero", "s": "Industria", "ss": "Textil", "co": null, "ci": "Frankfurt", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 8.6821, "lat": 50.1109},
+      {"id": 3, "o": "ARGENPROM", "f": "MAISON ET OBJET 2027", "d": "14/01/2027", "h": "18/01/2027", "di": 5, "m": "01 - Enero", "s": "Industrias Creativas", "ss": "Diseño", "co": null, "ci": "París", "p": "Francia", "r": "Europa", "iso": "250", "lon": 2.3522, "lat": 48.8566},
+      {"id": 4, "o": "ARGENPROM", "f": "CONTENT AMERICAS 2027", "d": "18/01/2027", "h": "21/01/2027", "di": 4, "m": "01 - Enero", "s": "Industrias Creativas", "ss": "Audiovisual", "co": null, "ci": "Miami", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -80.1918, "lat": 25.7617},
+      {"id": 5, "o": "ARGENPROM", "f": "SIGEP WORLD 2027", "d": "23/01/2027", "h": "27/01/2027", "di": 5, "m": "01 - Enero", "s": "Agro y Alimentos", "ss": "Helado", "co": null, "ci": "Rímini", "p": "Italia", "r": "Europa", "iso": "380", "lon": 12.5695, "lat": 44.0678},
+      {"id": 6, "o": "ARGENPROM", "f": "NAMM SHOW 2027", "d": "28/01/2027", "h": "30/01/2027", "di": 3, "m": "01 - Enero", "s": "Industrias Creativas", "ss": "Música", "co": null, "ci": "Anaheim", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -117.9143, "lat": 33.8366},
+      {"id": 7, "o": "ARGENPROM", "f": "AMBIENTE 2027", "d": "29/01/2027", "h": "02/02/2027", "di": 5, "m": "01 - Enero", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Frankfurt", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 8.6821, "lat": 50.1109},
+      {"id": 8, "o": "ARGENPROM", "f": "MADRID FUSIÓN 2027", "d": "01/02/2027", "h": "03/02/2027", "di": 3, "m": "02 - Febrero", "s": "Agro y Alimentos", "ss": "Gastronomía", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 9, "o": "ARGENPROM", "f": "FRUIT LOGISTICA 2027", "d": "03/02/2027", "h": "05/02/2027", "di": 3, "m": "02 - Febrero", "s": "Agro y Alimentos", "ss": "Frutihortícola", "co": null, "ci": "Berlín", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 13.405, "lat": 52.52},
+      {"id": 10, "o": "ARGENPROM", "f": "SEMANA DEL ARTE MÉXICO 2027 - ZONAMACO", "d": "03/02/2027", "h": "07/02/2027", "di": 5, "m": "02 - Febrero", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Ciudad de México (DF)", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 11, "o": "ARGENPROM", "f": "SEMANA DEL ARTE MÉXICO 2027 - Salón ACME", "d": "04/02/2027", "h": "08/02/2027", "di": 5, "m": "02 - Febrero", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Ciudad de México (DF)", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 12, "o": "ARGENPROM", "f": "SEMANA DEL ARTE MÉXICO 2027 - BADA México", "d": "04/02/2027", "h": "07/02/2027", "di": 4, "m": "02 - Febrero", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Ciudad de México (DF)", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 13, "o": "ARGENPROM", "f": "SEMANA DEL ARTE MÉXICO 2027 - Feria Material", "d": "04/02/2027", "h": "07/02/2027", "di": 4, "m": "02 - Febrero", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Ciudad de México (DF)", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 14, "o": "ARGENPROM", "f": "WINE PARIS 2027", "d": "15/02/2027", "h": "17/02/2027", "di": 3, "m": "02 - Febrero", "s": "Agro y Alimentos", "ss": "Vinos", "co": null, "ci": "París", "p": "Francia", "r": "Europa", "iso": "250", "lon": 2.3522, "lat": 48.8566},
+      {"id": 15, "o": "ARGENPROM", "f": "BIOFACH 2027", "d": "16/02/2027", "h": "19/02/2027", "di": 4, "m": "02 - Febrero", "s": "Agro y Alimentos", "ss": "Orgánicos", "co": null, "ci": "Núremberg", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 11.0767, "lat": 49.4521},
+      {"id": 16, "o": "ARGENPROM", "f": "GSMA 2027", "d": "01/03/2027", "h": "04/03/2027", "di": 4, "m": "03 - Marzo", "s": "Servicios Basados en Conocimiento", "ss": "Innovación - TIC", "co": null, "ci": "Barcelona", "p": "España", "r": "Europa", "iso": "724", "lon": 2.1734, "lat": 41.3851},
+      {"id": 17, "o": "ARGENPROM", "f": "GDC 2027", "d": "01/03/2027", "h": "04/03/2027", "di": 4, "m": "03 - Marzo", "s": "Servicios Basados en Conocimiento", "ss": "Videojuego", "co": null, "ci": "San Francisco", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -122.4194, "lat": 37.7749},
+      {"id": 18, "o": "ARGENPROM", "f": "EXPO WEST 2027", "d": "02/03/2027", "h": "05/03/2027", "di": 4, "m": "03 - Marzo", "s": "Agro y Alimentos", "ss": "Orgánicos", "co": null, "ci": "Anaheim", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -117.9143, "lat": 33.8366},
+      {"id": 19, "o": "ARGENPROM", "f": "EMERGE AMERICAS 2027", "d": "02/03/2027", "h": "04/03/2027", "di": 3, "m": "03 - Marzo", "s": "Servicios Basados en Conocimiento", "ss": "Multisectorial", "co": null, "ci": "Miami", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -80.1918, "lat": 25.7617},
+      {"id": 20, "o": "ARGENPROM", "f": "SEMANA DEL ARTE ESPAÑA 2027 - ARCO Madrid", "d": "03/03/2027", "h": "07/03/2027", "di": 5, "m": "03 - Marzo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 21, "o": "ARGENPROM", "f": "SEMANA DEL ARTE ESPAÑA 2027 - JUST Madrid", "d": "03/03/2027", "h": "07/03/2027", "di": 5, "m": "03 - Marzo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 22, "o": "ARGENPROM", "f": "SEMANA DEL ARTE ESPAÑA 2027 - FORMA Madrid", "d": "03/03/2027", "h": "05/03/2027", "di": 3, "m": "03 - Marzo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 23, "o": "ARGENPROM", "f": "SEMANA DEL ARTE ESPAÑA 2027 - CAN Madrid", "d": "04/03/2027", "h": "07/03/2027", "di": 4, "m": "03 - Marzo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 24, "o": "ARGENPROM", "f": "PDAC 2027", "d": "07/03/2027", "h": "10/03/2027", "di": 4, "m": "03 - Marzo", "s": "Industria", "ss": "Minería", "co": null, "ci": "Toronto", "p": "Canadá", "r": "América del Norte", "iso": "124", "lon": -79.3832, "lat": 43.6532},
+      {"id": 25, "o": "ARGENPROM", "f": "SEAFOOD NORTH AMERICA 2027", "d": "07/03/2027", "h": "09/03/2027", "di": 3, "m": "03 - Marzo", "s": "Agro y Alimentos", "ss": "Pesca", "co": null, "ci": "Boston", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -71.0589, "lat": 42.3601},
+      {"id": 26, "o": "ARGENPROM", "f": "SATELLITE 2027", "d": "08/03/2027", "h": "11/03/2027", "di": 4, "m": "03 - Marzo", "s": "Servicios Basados en Conocimiento", "ss": "Innovación - Espacial", "co": null, "ci": "Washington", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -77.0369, "lat": 38.9072},
+      {"id": 27, "o": "ARGENPROM", "f": "FOODEX 2027", "d": "09/03/2027", "h": "12/03/2027", "di": 4, "m": "03 - Marzo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Tokio", "p": "Japón", "r": "Asia", "iso": "392", "lon": 139.6503, "lat": 35.6762},
+      {"id": 28, "o": "ARGENPROM", "f": "GULFOOD 2027", "d": "15/03/2027", "h": "19/03/2027", "di": 5, "m": "03 - Marzo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Dubái", "p": "Emiratos Árabes Unidos", "r": "Asia", "iso": "784", "lon": 55.2708, "lat": 25.2048},
+      {"id": 29, "o": "ARGENPROM", "f": "SXSW 2027", "d": "15/03/2027", "h": "21/03/2027", "di": 7, "m": "03 - Marzo", "s": "Industrias Creativas", "ss": "Multisectorial", "co": null, "ci": "Austin", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -97.7431, "lat": 30.2672},
+      {"id": 30, "o": "ARGENPROM", "f": "IDS 2027", "d": "16/03/2027", "h": "20/03/2027", "di": 5, "m": "03 - Marzo", "s": "Industria", "ss": "Odontología", "co": null, "ci": "Colonia", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 6.9603, "lat": 50.9375},
+      {"id": 31, "o": "ARGENPROM", "f": "FINTECH AMERICAS 2027", "d": "16/03/2027", "h": "18/03/2027", "di": 3, "m": "03 - Marzo", "s": "Servicios Basados en Conocimiento", "ss": "Fintech", "co": null, "ci": "Miami", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -80.1918, "lat": 25.7617},
+      {"id": 32, "o": "ARGENPROM", "f": "Ch.ACO 2027", "d": "17/03/2027", "h": "21/03/2027", "di": 5, "m": "03 - Marzo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Santiago", "p": "Chile", "r": "América del Sur", "iso": "152", "lon": -70.6693, "lat": -33.4489},
+      {"id": 33, "o": "ARGENPROM", "f": "CIPPE 2027", "d": "17/03/2027", "h": "19/03/2027", "di": 3, "m": "03 - Marzo", "s": "Industria", "ss": "Petróleo, Oil & Gas", "co": null, "ci": "Pekín", "p": "China", "r": "Asia", "iso": "156", "lon": 116.4074, "lat": 39.9042},
+      {"id": 34, "o": "DNPEX", "f": "Acción DNPEX - India (Marzo)", "d": null, "h": null, "di": null, "m": "03 - Marzo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "India", "r": "Asia", "iso": "356", "lon": 77.209, "lat": 28.6139},
+      {"id": 35, "o": "ARGENPROM", "f": "FERIA DEL LIBRO INFANTIL Y JUVENIL 2027", "d": "05/04/2027", "h": "08/04/2027", "di": 4, "m": "04 - Abril", "s": "Industrias Creativas", "ss": "Editorial", "co": null, "ci": "Bolonia", "p": "Italia", "r": "Europa", "iso": "380", "lon": 11.3426, "lat": 44.4949},
+      {"id": 36, "o": "ARGENPROM", "f": "FRUIT ATTRACTION SAN PABLO 2027", "d": "06/04/2027", "h": "08/04/2027", "di": 3, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Frutihortícola", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 37, "o": "ARGENPROM", "f": "ANUGA SELECT BRAZIL 2027", "d": "06/04/2027", "h": "08/04/2027", "di": 3, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 38, "o": "ARGENPROM", "f": "EXPOCOMER 2027", "d": "06/04/2027", "h": "08/04/2027", "di": 3, "m": "04 - Abril", "s": "Industria", "ss": "Multisectorial", "co": null, "ci": "Panamá", "p": "Panamá", "r": "América del Centro", "iso": "591", "lon": -79.5199, "lat": 8.9824},
+      {"id": 39, "o": "ARGENPROM", "f": "SPACE SYMPOSIUM 2027", "d": "12/04/2027", "h": "15/04/2027", "di": 4, "m": "04 - Abril", "s": "Servicios Basados en Conocimiento", "ss": "Innovación - Espacial", "co": null, "ci": "Colorado Springs", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -104.8214, "lat": 38.8339},
+      {"id": 40, "o": "ARGENPROM", "f": "EXPO APRAS 2027", "d": "13/04/2027", "h": "15/04/2027", "di": 3, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Curitiba", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -49.2733, "lat": -25.4284},
+      {"id": 41, "o": "ARGENPROM", "f": "OMC MED ENERGY 2027", "d": "13/04/2027", "h": "15/04/2027", "di": 3, "m": "04 - Abril", "s": "Industria", "ss": "Petróleo, Oil & Gas", "co": null, "ci": "Rávena", "p": "Italia", "r": "Europa", "iso": "380", "lon": 12.2035, "lat": 44.4184},
+      {"id": 42, "o": "ARGENPROM", "f": "AUTOMEC 2027", "d": "20/04/2027", "h": "24/04/2027", "di": 5, "m": "04 - Abril", "s": "Industria", "ss": "Autopartes", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 43, "o": "ARGENPROM", "f": "EXPOMIN CHILE 2027", "d": "20/04/2027", "h": "24/04/2027", "di": 5, "m": "04 - Abril", "s": "Industria", "ss": "Minería", "co": null, "ci": "Santiago", "p": "Chile", "r": "América del Sur", "iso": "152", "lon": -70.6693, "lat": -33.4489},
+      {"id": 44, "o": "ARGENPROM", "f": "SEAFOOD EXPO GLOBAL 2027", "d": "20/04/2027", "h": "22/04/2027", "di": 3, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Pesca", "co": null, "ci": "Barcelona", "p": "España", "r": "Europa", "iso": "724", "lon": 2.1734, "lat": 41.3851},
+      {"id": 45, "o": "ARGENPROM", "f": "MACFRUIT 2027", "d": "20/04/2027", "h": "22/04/2027", "di": 3, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Frutihortícola", "co": null, "ci": "Rímini", "p": "Italia", "r": "Europa", "iso": "380", "lon": 12.5695, "lat": 44.0678},
+      {"id": 46, "o": "ARGENPROM", "f": "FAMEX 2027", "d": "20/04/2027", "h": "24/04/2027", "di": 5, "m": "04 - Abril", "s": "Industria", "ss": "Defensa y Aeroespacial", "co": null, "ci": "México", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 47, "o": "ARGENPROM", "f": "FHA (FOOD AND HOSPITALITY) 2027", "d": "20/04/2027", "h": "23/04/2027", "di": 4, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Singapur", "p": "Singapur", "r": "Asia", "iso": "702", "lon": 103.8198, "lat": 1.3521},
+      {"id": 48, "o": "ARGENPROM", "f": "GAMESCOM LATAM 2027", "d": "22/04/2027", "h": "25/04/2027", "di": 4, "m": "04 - Abril", "s": "Servicios Basados en Conocimiento", "ss": "Videojuego", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 49, "o": "ARGENPROM", "f": "PINTA LIMA 2027", "d": "22/04/2027", "h": "25/04/2027", "di": 4, "m": "04 - Abril", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Lima", "p": "Perú", "r": "América del Sur", "iso": "604", "lon": -77.0428, "lat": -12.0464},
+      {"id": 50, "o": "ARGENPROM", "f": "EXPOANTAD 2027", "d": "27/04/2027", "h": "29/04/2027", "di": 3, "m": "04 - Abril", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Guadalajara", "p": "México", "r": "América del Norte", "iso": "484", "lon": -103.3496, "lat": 20.6597},
+      {"id": 51, "o": "ARGENPROM", "f": "OTC (OFFSHORE TECHNOLOGY CONFERENCE) 2027", "d": "03/05/2027", "h": "05/05/2027", "di": 3, "m": "05 - Mayo", "s": "Industria", "ss": "Gas & Petróleo", "co": null, "ci": "Houston", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -95.3698, "lat": 29.7604},
+      {"id": 52, "o": "ARGENPROM", "f": "BIENAL DE VENECIA 2027", "d": "08/05/2027", "h": "21/11/2027", "di": 198, "m": "05 - Mayo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Venecia", "p": "Italia", "r": "Europa", "iso": "380", "lon": 12.3155, "lat": 45.4408},
+      {"id": 53, "o": "ARGENPROM", "f": "NAMPO 2027", "d": "11/05/2027", "h": "14/05/2027", "di": 4, "m": "05 - Mayo", "s": "Industria", "ss": "Maquinaria agrícola", "co": null, "ci": "Estado Libre", "p": "Sudáfrica", "r": "África", "iso": "710", "lon": 26.7968, "lat": -28.4541},
+      {"id": 54, "o": "ARGENPROM", "f": "NADA 2027", "d": "12/05/2027", "h": "16/05/2027", "di": 5, "m": "05 - Mayo", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Nueva York", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -74.006, "lat": 40.7128},
+      {"id": 55, "o": "ARGENPROM", "f": "NAVALIA 2027", "d": "14/05/2027", "h": "17/05/2027", "di": 4, "m": "05 - Mayo", "s": "Industria", "ss": "Naval", "co": null, "ci": "Vigo", "p": "España", "r": "Europa", "iso": "724", "lon": -8.7207, "lat": 42.2406},
+      {"id": 56, "o": "ARGENPROM", "f": "APAS SHOW 2027", "d": "17/05/2027", "h": "20/05/2027", "di": 4, "m": "05 - Mayo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 57, "o": "ARGENPROM", "f": "HOSPITALAR 2027", "d": "18/05/2027", "h": "21/05/2027", "di": 4, "m": "05 - Mayo", "s": "Industria", "ss": "Equipamiento médico", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 58, "o": "ARGENPROM", "f": "SIAL CHINA 2027", "d": "18/05/2027", "h": "20/05/2027", "di": 3, "m": "05 - Mayo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Shanghái", "p": "China", "r": "Asia", "iso": "156", "lon": 121.4737, "lat": 31.2304},
+      {"id": 59, "o": "ARGENPROM", "f": "CONSTRUCTECNIA 2027", "d": "20/05/2027", "h": "23/05/2027", "di": 4, "m": "05 - Mayo", "s": "Industria", "ss": "Construcción", "co": null, "ci": "Asunción", "p": "Paraguay", "r": "América del Sur", "iso": "600", "lon": -57.5759, "lat": -25.2637},
+      {"id": 60, "o": "ARGENPROM", "f": "THAIFEX ASIA 2027", "d": "25/05/2027", "h": "29/05/2027", "di": 5, "m": "05 - Mayo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Bangkok", "p": "Tailandia", "r": "Asia", "iso": "764", "lon": 100.5018, "lat": 13.7563},
+      {"id": 61, "o": "ARGENPROM", "f": "ALIMENTEC COLOMBIA 2027", "d": "26/05/2027", "h": "28/05/2027", "di": 3, "m": "05 - Mayo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Medellín", "p": "Colombia", "r": "América del Sur", "iso": "170", "lon": -75.5636, "lat": 6.2442},
+      {"id": 62, "o": "ARGENPROM", "f": "BATA AGRO 2027", "d": "31/05/2027", "h": "04/06/2027", "di": 5, "m": "05 - Mayo", "s": "Industria", "ss": "Maquinaria agrícola", "co": null, "ci": "Stara Zagora", "p": "Bulgaria", "r": "Europa", "iso": "100", "lon": 25.6345, "lat": 42.4258},
+      {"id": 63, "o": "DNPEX", "f": "Acción DNPEX - Perú (Mayo)", "d": null, "h": null, "di": null, "m": "05 - Mayo", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "Perú", "r": "América del Sur", "iso": "604", "lon": -77.0428, "lat": -12.0464},
+      {"id": 64, "o": "ARGENPROM", "f": "NAFSA 2027", "d": "01/06/2027", "h": "04/06/2027", "di": 4, "m": "06 - Junio", "s": "Servicios Basados en Conocimiento", "ss": "Educación", "co": null, "ci": "Orlando", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -81.3792, "lat": 28.5383},
+      {"id": 65, "o": "ARGENPROM", "f": "ArPa 2027", "d": "02/06/2027", "h": "06/06/2027", "di": 5, "m": "06 - Junio", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 66, "o": "ARGENPROM", "f": "SOUTH SUMMIT MADRID 2027", "d": "02/06/2027", "h": "04/06/2027", "di": 3, "m": "06 - Junio", "s": "Servicios Basados en Conocimiento", "ss": "Innovación - Emprendedores", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 67, "o": "ARGENPROM", "f": "BIO USA 2027", "d": "07/06/2027", "h": "10/06/2027", "di": 4, "m": "06 - Junio", "s": "Innovación", "ss": "Biotecnología - Industria", "co": null, "ci": "Filadelfia", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -75.1652, "lat": 39.9526},
+      {"id": 68, "o": "ARGENPROM", "f": "SEOUL FOOD & HOTEL 2027", "d": "08/06/2027", "h": "11/06/2027", "di": 4, "m": "06 - Junio", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Seúl", "p": "Corea del Sur", "r": "Asia", "iso": "410", "lon": 126.978, "lat": 37.5665},
+      {"id": 69, "o": "ARGENPROM", "f": "EXPO PACK MÉXICO 2027", "d": "08/06/2027", "h": "10/06/2027", "di": 3, "m": "06 - Junio", "s": "Industria", "ss": "Packaging", "co": null, "ci": "Ciudad de México", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 70, "o": "ARGENPROM", "f": "EXPO RIVA DI GARDA 2027", "d": "12/06/2027", "h": "15/06/2027", "di": 4, "m": "06 - Junio", "s": "Industria", "ss": "Calzado y marroquinería", "co": null, "ci": "Riva del Garda", "p": "Italia", "r": "Europa", "iso": "380", "lon": 10.8412, "lat": 45.8858},
+      {"id": 71, "o": "ARGENPROM", "f": "MIFA ANNECY 2027", "d": "15/06/2027", "h": "18/06/2027", "di": 4, "m": "06 - Junio", "s": "Industrias Creativas", "ss": "Audiovisual", "co": null, "ci": "Annecy", "p": "Francia", "r": "Europa", "iso": "250", "lon": 6.1294, "lat": 45.8992},
+      {"id": 72, "o": "ARGENPROM", "f": "SPORT SUMMIT MADRID 2027", "d": "16/06/2027", "h": "17/06/2027", "di": 2, "m": "06 - Junio", "s": "Industria", "ss": "Deportes", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 73, "o": "ARGENPROM", "f": "WHX MIAMI 2027", "d": "16/06/2027", "h": "18/06/2027", "di": 3, "m": "06 - Junio", "s": "Industria", "ss": "Equipamiento médico", "co": null, "ci": "Miami", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -80.1918, "lat": 25.7617},
+      {"id": 74, "o": "ARGENPROM", "f": "FESTIVAL DE LA CREATIVIDAD CANNES LIONS 2027", "d": "21/06/2027", "h": "25/06/2027", "di": 5, "m": "06 - Junio", "s": "Industrias Creativas", "ss": "Audiovisual", "co": null, "ci": "Cannes", "p": "Francia", "r": "Europa", "iso": "250", "lon": 7.0174, "lat": 43.5528},
+      {"id": 75, "o": "DNPEX", "f": "Acción DNPEX - Chile (Junio)", "d": null, "h": null, "di": null, "m": "06 - Junio", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "Chile", "r": "América del Sur", "iso": "152", "lon": -70.6693, "lat": -33.4489},
+      {"id": 76, "o": "ARGENPROM", "f": "SUMMER FANCY FOOD 2027", "d": "25/07/2027", "h": "27/07/2027", "di": 3, "m": "07 - Julio", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Nueva York", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -74.006, "lat": 40.7128},
+      {"id": 77, "o": "ARGENPROM", "f": "EXPOMED MÉXICO 2027", "d": "17/08/2027", "h": "19/08/2027", "di": 3, "m": "08 - Agosto", "s": "Industria", "ss": "Equipamiento médico", "co": null, "ci": "Ciudad de México", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 78, "o": "ARGENPROM", "f": "GAMESCOM 2027", "d": "25/08/2027", "h": "29/08/2027", "di": 5, "m": "08 - Agosto", "s": "Servicios Basados en Conocimiento", "ss": "Videojuego", "co": null, "ci": "Colonia", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 6.9603, "lat": 50.9375},
+      {"id": 79, "o": "DNPEX", "f": "Acción DNPEX - México (Agosto)", "d": null, "h": null, "di": null, "m": "08 - Agosto", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "México", "r": "América del Norte", "iso": "484", "lon": -99.1332, "lat": 19.4326},
+      {"id": 80, "o": "ARGENPROM", "f": "IBERSERIES 2027", "d": "01/09/2027", "h": "31/10/2027", "di": 61, "m": "09 - Septiembre", "s": "Industrias Creativas", "ss": "Audiovisual", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 81, "o": "ARGENPROM", "f": "EAIE 2027", "d": "07/09/2027", "h": "10/09/2027", "di": 4, "m": "09 - Septiembre", "s": "Servicios Basados en Conocimiento", "ss": "Educación", "co": null, "ci": "Lisboa", "p": "Portugal", "r": "Europa", "iso": "620", "lon": -9.1393, "lat": 38.7223},
+      {"id": 82, "o": "ARGENPROM", "f": "EXPOCRUZ 2027", "d": "17/09/2027", "h": "26/09/2027", "di": 10, "m": "09 - Septiembre", "s": "Industria", "ss": "Multisectorial", "co": null, "ci": "Santa Cruz de la Sierra", "p": "Bolivia", "r": "América del Sur", "iso": "068", "lon": -63.1812, "lat": -17.7833},
+      {"id": 83, "o": "ARGENPROM", "f": "EXPOALIMENTARIA PERÚ 2027", "d": "22/09/2027", "h": "24/09/2027", "di": 3, "m": "09 - Septiembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Lima", "p": "Perú", "r": "América del Sur", "iso": "604", "lon": -77.0428, "lat": -12.0464},
+      {"id": 84, "o": "ARGENPROM", "f": "PACK EXPO LAS VEGAS 2027", "d": "27/09/2027", "h": "29/09/2027", "di": 3, "m": "09 - Septiembre", "s": "Industria", "ss": "Packaging", "co": null, "ci": "Las Vegas", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -115.1398, "lat": 36.1699},
+      {"id": 85, "o": "ARGENPROM", "f": "ESPACIO FOOD AND SERVICE 2027", "d": "28/09/2027", "h": "30/09/2027", "di": 3, "m": "09 - Septiembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Santiago", "p": "Chile", "r": "América del Sur", "iso": "152", "lon": -70.6693, "lat": -33.4489},
+      {"id": 86, "o": "ARGENPROM", "f": "BIOSPAIN 2027", "d": "28/09/2027", "h": "30/09/2027", "di": 3, "m": "09 - Septiembre", "s": "Industria", "ss": "Biotecnología - Industria", "co": null, "ci": "Barcelona", "p": "España", "r": "Europa", "iso": "724", "lon": 2.1734, "lat": 41.3851},
+      {"id": 87, "o": "ARGENPROM", "f": "NAVEGISTIC PARAGUAY 2027", "d": "01/10/2027", "h": "31/10/2027", "di": 31, "m": "10 - Octubre", "s": "Industria", "ss": "Naval", "co": null, "ci": "Asunción", "p": "Paraguay", "r": "América del Sur", "iso": "600", "lon": -57.5759, "lat": -25.2637},
+      {"id": 88, "o": "ARGENPROM", "f": "CONXEMAR 2027", "d": "05/10/2027", "h": "07/10/2027", "di": 3, "m": "10 - Octubre", "s": "Agro y Alimentos", "ss": "Pesca", "co": null, "ci": "Vigo", "p": "España", "r": "Europa", "iso": "724", "lon": -8.7207, "lat": 42.2406},
+      {"id": 89, "o": "ARGENPROM", "f": "FRUIT ATTRACTION MADRID 2027", "d": "05/10/2027", "h": "07/10/2027", "di": 3, "m": "10 - Octubre", "s": "Agro y Alimentos", "ss": "Frutihortícola", "co": null, "ci": "Madrid", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 90, "o": "ARGENPROM", "f": "FERIA DEL LIBRO DE FRANKFURT 2027", "d": "06/10/2027", "h": "10/10/2027", "di": 5, "m": "10 - Octubre", "s": "Industrias Creativas", "ss": "Editorial", "co": null, "ci": "Frankfurt", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 8.6821, "lat": 50.1109},
+      {"id": 91, "o": "ARGENPROM", "f": "ANUGA 2027", "d": "09/10/2027", "h": "13/10/2027", "di": 5, "m": "10 - Octubre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Colonia", "p": "Alemania", "r": "Europa", "iso": "276", "lon": 6.9603, "lat": 50.9375},
+      {"id": 92, "o": "ARGENPROM", "f": "MIPCOM 2027", "d": "18/10/2027", "h": "21/10/2027", "di": 4, "m": "10 - Octubre", "s": "Industrias Creativas", "ss": "Audiovisual", "co": null, "ci": "Cannes", "p": "Francia", "r": "Europa", "iso": "250", "lon": 7.0174, "lat": 43.5528},
+      {"id": 93, "o": "ARGENPROM", "f": "SEAFOOD SHOW LATIN AMERICA 2027", "d": "19/10/2027", "h": "21/10/2027", "di": 3, "m": "10 - Octubre", "s": "Agro y Alimentos", "ss": "Pesca", "co": null, "ci": "San Pablo", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -46.6333, "lat": -23.5505},
+      {"id": 94, "o": "ARGENPROM", "f": "THE GLOBAL PRODUCE AND FLORAL SHOW 2027", "d": "20/10/2027", "h": "22/10/2027", "di": 3, "m": "10 - Octubre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Atlanta", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -84.388, "lat": 33.749},
+      {"id": 95, "o": "ARGENPROM", "f": "OTC BRASIL (OFFSHORE TECHNOLOGY CONFERENCE) 2027", "d": "26/10/2027", "h": "28/10/2027", "di": 3, "m": "10 - Octubre", "s": "Industria", "ss": "Gas & Petróleo", "co": null, "ci": "Río de Janeiro", "p": "Brasil", "r": "América del Sur", "iso": "076", "lon": -43.1729, "lat": -22.9068},
+      {"id": 96, "o": "ARGENPROM", "f": "CHINA FISHERIES AND SEAFOOD EXPO 2027", "d": "27/10/2027", "h": "29/10/2027", "di": 3, "m": "10 - Octubre", "s": "Agro y Alimentos", "ss": "Pesca", "co": null, "ci": "Qingdao", "p": "China", "r": "Asia", "iso": "156", "lon": 120.3826, "lat": 36.0671},
+      {"id": 97, "o": "ARGENPROM", "f": "BIME BILBAO 2027", "d": "27/10/2027", "h": "29/10/2027", "di": 3, "m": "10 - Octubre", "s": "Industrias Creativas", "ss": "Música", "co": null, "ci": "Bilbao", "p": "España", "r": "Europa", "iso": "724", "lon": -2.935, "lat": 43.263},
+      {"id": 98, "o": "ARGENPROM", "f": "ADIPEC 2027", "d": "01/11/2027", "h": "04/11/2027", "di": 4, "m": "11 - Noviembre", "s": "Industria", "ss": "Petróleo, Oil & Gas", "co": null, "ci": "Abu Dhabi", "p": "Emiratos Árabes Unidos", "r": "Asia", "iso": "784", "lon": 54.3773, "lat": 24.4539},
+      {"id": 99, "o": "ARGENPROM", "f": "MIP CANCÚN 2027", "d": "01/11/2027", "h": "30/11/2027", "di": 30, "m": "11 - Noviembre", "s": "Industrias Creativas", "ss": "Audiovisual", "co": null, "ci": "Cancún", "p": "México", "r": "América del Norte", "iso": "484", "lon": -86.8515, "lat": 21.1619},
+      {"id": 100, "o": "ARGENPROM", "f": "WORLD BULK WINE EXHIBITION 2027", "d": "01/11/2027", "h": "30/11/2027", "di": 30, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Vinos", "co": null, "ci": "Ámsterdam", "p": "Países Bajos", "r": "Europa", "iso": "528", "lon": 4.9041, "lat": 52.3676},
+      {"id": 101, "o": "ARGENPROM", "f": "SMART CITY EXPO WORLD CONGRESS 2027", "d": "02/11/2027", "h": "04/11/2027", "di": 3, "m": "11 - Noviembre", "s": "Servicios Basados en Conocimiento", "ss": "Innovación - Multisectorial AI", "co": null, "ci": "Barcelona", "p": "España", "r": "Europa", "iso": "724", "lon": 2.1734, "lat": 41.3851},
+      {"id": 102, "o": "ARGENPROM", "f": "CIIE CHINA INTERNATIONAL IMPORT EXPO 2027", "d": "05/11/2027", "h": "10/11/2027", "di": 6, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": null, "ci": "Shanghái", "p": "China", "r": "Asia", "iso": "156", "lon": 121.4737, "lat": 31.2304},
+      {"id": 103, "o": "ARGENPROM", "f": "ICF 2027", "d": "14/11/2027", "h": "16/11/2027", "di": 3, "m": "11 - Noviembre", "s": "Industria", "ss": "Multisectorial", "co": null, "ci": "Nueva York", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -74.006, "lat": 40.7128},
+      {"id": 104, "o": "ARGENPROM", "f": "FERIA INTERNACIONAL DEL LIBRO DE GUADALAJARA 2027", "d": "27/11/2027", "h": "05/12/2027", "di": 9, "m": "11 - Noviembre", "s": "Industrias Creativas", "ss": "Editorial", "co": null, "ci": "Guadalajara", "p": "México", "r": "América del Norte", "iso": "484", "lon": -103.3496, "lat": 20.6597},
+      {"id": 105, "o": "DNPEX", "f": "Acción DNPEX - Bangladesh (Noviembre)", "d": null, "h": null, "di": null, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "Bangladesh", "r": "Asia", "iso": "050", "lon": 90.4125, "lat": 23.8103},
+      {"id": 106, "o": "DNPEX", "f": "Acción DNPEX - España (Noviembre)", "d": null, "h": null, "di": null, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "España", "r": "Europa", "iso": "724", "lon": -3.7038, "lat": 40.4168},
+      {"id": 107, "o": "DNPEX", "f": "Acción DNPEX - Filipinas (Noviembre)", "d": null, "h": null, "di": null, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "Filipinas", "r": "Asia", "iso": "608", "lon": 120.9842, "lat": 14.5995},
+      {"id": 108, "o": "DNPEX", "f": "Acción DNPEX - Israel (Noviembre)", "d": null, "h": null, "di": null, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "Israel", "r": "Asia", "iso": "376", "lon": 34.7818, "lat": 32.0853},
+      {"id": 109, "o": "DNPEX", "f": "Acción DNPEX - Vietnam (Noviembre)", "d": null, "h": null, "di": null, "m": "11 - Noviembre", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "A definir", "p": "Vietnam", "r": "Asia", "iso": "704", "lon": 105.8342, "lat": 21.0278},
+      {"id": 110, "o": "ARGENPROM", "f": "SEMANA DEL ARTE MIAMI 2027", "d": "01/12/2027", "h": "05/12/2027", "di": 5, "m": "12 - Diciembre", "s": "Industrias Creativas", "ss": "Arte", "co": null, "ci": "Miami", "p": "Estados Unidos", "r": "América del Norte", "iso": "840", "lon": -80.1918, "lat": 25.7617},
+      {"id": 111, "o": "DNPEX", "f": "Acción DNPEX - Hong Kong/ Guangzhou (A/C)", "d": null, "h": null, "di": null, "m": "A/C", "s": "Agro y Alimentos", "ss": "Alimentos y Bebidas", "co": "Sector de Alimentos y Bebidas", "ci": "Hong Kong / Guangzhou", "p": "China (Hong Kong / Guangzhou)", "r": "Asia", "iso": "156", "lon": 114.1694, "lat": 22.3193}
+    ];
+
+    // =========================================================================
+    // 2. CONFIGURACIÓN DE PERÍODOS CRONOLÓGICOS Y PALETA INSTITUCIONAL
+    // =========================================================================
+    const PERIODS = [
+      { key: "01 - Enero", short: "Ene", label: "01 - Enero 2027" },
+      { key: "02 - Febrero", short: "Feb", label: "02 - Febrero 2027" },
+      { key: "03 - Marzo", short: "Mar", label: "03 - Marzo 2027" },
+      { key: "04 - Abril", short: "Abr", label: "04 - Abril 2027" },
+      { key: "05 - Mayo", short: "May", label: "05 - Mayo 2027" },
+      { key: "06 - Junio", short: "Jun", label: "06 - Junio 2027" },
+      { key: "07 - Julio", short: "Jul", label: "07 - Julio 2027" },
+      { key: "08 - Agosto", short: "Ago", label: "08 - Agosto 2027" },
+      { key: "09 - Septiembre", short: "Sep", label: "09 - Septiembre 2027" },
+      { key: "10 - Octubre", short: "Oct", label: "10 - Octubre 2027" },
+      { key: "11 - Noviembre", short: "Nov", label: "11 - Noviembre 2027" },
+      { key: "12 - Diciembre", short: "Dic", label: "12 - Diciembre 2027" },
+      { key: "A/C", short: "A/C", label: "A Confirmar (A/C)" },
+      { key: "ALL", short: "Todos", label: "Año Completo 2027" }
+    ];
+
+    const PALETTE = {
+      ARGENPROM: {
+        countryFill: "#93C5FD",
+        countryStroke: "#1E40AF",
+        markerFill: "#1D4ED8",
+        markerHalo: "#3B82F6",
+        textDark: "#1E40AF",
+        badgeBg: "bg-[#EFF6FF] text-[#1E40AF] border-blue-200"
+      },
+      DNPEX: {
+        countryFill: "#FCD34D",
+        countryStroke: "#B45309",
+        markerFill: "#D97706",
+        markerHalo: "#F59E0B",
+        textDark: "#B45309",
+        badgeBg: "bg-[#FFFBEB] text-[#B45309] border-amber-200"
+      },
+      BOTH: {
+        countryFill: "#C4B5FD",
+        countryStroke: "#6D28D9",
+        markerFill: "#7C3AED",
+        markerHalo: "#8B5CF6",
+        textDark: "#6D28D9",
+        badgeBg: "bg-[#F5F3FF] text-[#6D28D9] border-violet-200"
+      },
+      INACTIVE: {
+        countryFill: "#E2E8F0",
+        countryStroke: "#FFFFFF"
+      }
+    };
+
+    // Estado global de la aplicación
+    const state = {
+      periodIndex: 0, // Inicia en Enero 2027
+      originFilter: "ALL",
+      sectorFilter: "ALL",
+      searchQuery: "",
+      showLabels: true,
+      isPlaying: false,
+      playTimer: null,
+      selectedEventId: null,
+      worldFeatures: [],
+      projection: null,
+      pathGenerator: null,
+      zoomBehavior: null,
+      currentTransform: d3.zoomIdentity
+    };
+
+    // Referencias DOM
+    const dom = {
+      monthSlider: document.getElementById("monthSlider"),
+      monthPillsContainer: document.getElementById("monthPillsContainer"),
+      activePeriodBadge: document.getElementById("activePeriodBadge"),
+      prevMonthBtn: document.getElementById("prevMonthBtn"),
+      nextMonthBtn: document.getElementById("nextMonthBtn"),
+      playPauseBtn: document.getElementById("playPauseBtn"),
+      playIcon: document.getElementById("playIcon"),
+      pauseIcon: document.getElementById("pauseIcon"),
+      playBtnText: document.getElementById("playBtnText"),
+      sectorFilter: document.getElementById("sectorFilter"),
+      searchInput: document.getElementById("searchInput"),
+      toggleLabelsBtn: document.getElementById("toggleLabelsBtn"),
+      labelToggleState: document.getElementById("labelToggleState"),
+      kpiTotal: document.getElementById("kpiTotal"),
+      kpiArgenprom: document.getElementById("kpiArgenprom"),
+      kpiDnpex: document.getElementById("kpiDnpex"),
+      kpiCountries: document.getElementById("kpiCountries"),
+      mobileKpiCount: document.getElementById("mobileKpiCount"),
+      sidebarSubtitle: document.getElementById("sidebarSubtitle"),
+      sidebarCountBadge: document.getElementById("sidebarCountBadge"),
+      eventsListContainer: document.getElementById("eventsListContainer"),
+      mapWrapper: document.getElementById("mapWrapper"),
+      worldMapSvg: document.getElementById("worldMapSvg"),
+      mapLoader: document.getElementById("mapLoader"),
+      mapTooltip: document.getElementById("mapTooltip"),
+      mapDetailCard: document.getElementById("mapDetailCard"),
+      detailCardLocation: document.getElementById("detailCardLocation"),
+      detailCardHeader: document.getElementById("detailCardHeader"),
+      detailCardList: document.getElementById("detailCardList"),
+      closeDetailCardBtn: document.getElementById("closeDetailCardBtn")
+    };
+
+    // =========================================================================
+    // 3. UTILIDADES DE FILTRADO Y AGRUPACIÓN GEOGRÁFICA
+    // =========================================================================
+    function getFilteredEvents(customPeriodKey = null) {
+      const periodKey = customPeriodKey || PERIODS[state.periodIndex].key;
+      const query = state.searchQuery.trim().toLowerCase();
+
+      return EVENTS_DATA.filter(ev => {
+        if (periodKey !== "ALL" && ev.m !== periodKey) return false;
+        if (state.originFilter !== "ALL" && ev.o !== state.originFilter) return false;
+        if (state.sectorFilter !== "ALL" && ev.s !== state.sectorFilter) return false;
+        if (query) {
+          const haystack = `${ev.f} ${ev.ci} ${ev.p} ${ev.s} ${ev.ss} ${ev.o}`.toLowerCase();
+          if (!haystack.includes(query)) return false;
+        }
+        return true;
+      });
+    }
+
+    // Normaliza ISO numérico a string de 3 dígitos (ej: 76 -> "076", "840" -> "840")
+    function normalizeIso(rawId) {
+      if (rawId === undefined || rawId === null) return "";
+      return String(rawId).padStart(3, "0");
+    }
+
+    // Formatea el texto de fecha del evento
+    function formatEventDate(ev) {
+      if (ev.d && ev.h) {
+        return `${ev.d} al ${ev.h} (${ev.di} ${ev.di === 1 ? 'día' : 'días'})`;
+      }
+      return ev.m === "A/C" ? "Fecha a confirmar (A/C)" : `${ev.m} 2027 (Fecha exacta a definir)`;
+    }
+
+    // Formatea nombre de ciudad aclarando cuando es capital por defecto
+    function formatCityName(ev) {
+      if (ev.ci === "A definir") {
+        return `${ev.p} (Ciudad a definir)`;
+      }
+      return `${ev.ci}, ${ev.p}`;
+    }
+
+    // Agrupa eventos por coordenadas exactas (lon, lat) para evitar colisión de puntos
+    function groupEventsByLocation(events) {
+      const groupsMap = new Map();
+      events.forEach(ev => {
+        const key = `${ev.lon.toFixed(4)}_${ev.lat.toFixed(4)}`;
+        if (!groupsMap.has(key)) {
+          groupsMap.set(key, {
+            key,
+            lon: ev.lon,
+            lat: ev.lat,
+            city: ev.ci,
+            country: ev.p,
+            iso: ev.iso,
+            events: []
+          });
+        }
+        groupsMap.get(key).events.push(ev);
+      });
+
+      return Array.from(groupsMap.values()).map(g => {
+        const hasArg = g.events.some(e => e.o === "ARGENPROM");
+        const hasDnp = g.events.some(e => e.o === "DNPEX");
+        g.status = (hasArg && hasDnp) ? "BOTH" : (hasArg ? "ARGENPROM" : "DNPEX");
+        return g;
+      });
+    }
+
+    // =========================================================================
+    // 4. CONSTRUCCIÓN DE LA BARRA CRONOLÓGICA (PILLS + SLIDER)
+    // =========================================================================
+    function renderMonthPills() {
+      dom.monthPillsContainer.innerHTML = "";
+      PERIODS.forEach((p, idx) => {
+        const count = getFilteredEvents(p.key).length;
+        const isActive = idx === state.periodIndex;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+          isActive
+            ? "bg-[#1E40AF] text-white border-[#1E40AF] shadow-xs"
+            : count > 0
+              ? "bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/40"
+              : "bg-slate-50 text-slate-400 border-slate-200/80"
+        }`;
+
+        btn.innerHTML = `
+          <span>${p.key === "ALL" ? "Todos (2027)" : p.key}</span>
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+            isActive
+              ? "bg-white/20 text-white"
+              : count > 0
+                ? "bg-slate-100 text-slate-700"
+                : "bg-slate-100 text-slate-400"
+          }">${count}</span>
+        `;
+
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          setPeriod(idx);
+        });
+
+        dom.monthPillsContainer.appendChild(btn);
+
+        if (isActive) {
+          setTimeout(() => {
+            btn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+          }, 30);
+        }
+      });
+    }
+
+    function setPeriod(newIndex) {
+      const clamped = ((newIndex % PERIODS.length) + PERIODS.length) % PERIODS.length;
+      state.periodIndex = clamped;
+      dom.monthSlider.value = clamped;
+      dom.activePeriodBadge.textContent = PERIODS[clamped].label;
+      dom.mapDetailCard.classList.add("hidden");
+      state.selectedEventId = null;
+      updateDashboard();
+    }
+
+    function togglePlayback() {
+      if (state.isPlaying) {
+        stopPlayback();
+      } else {
+        state.isPlaying = true;
+        dom.playIcon.classList.add("hidden");
+        dom.pauseIcon.classList.remove("hidden");
+        dom.playBtnText.textContent = "Pausar";
+        dom.playPauseBtn.classList.replace("bg-[#1E40AF]", "bg-amber-600");
+        dom.playPauseBtn.classList.replace("hover:bg-[#1D4ED8]", "hover:bg-amber-700");
+
+        // Si estaba en "Todos", empezar desde Enero
+        if (state.periodIndex >= 12) {
+          setPeriod(0);
+        }
+
+        state.playTimer = setInterval(() => {
+          // Recorre de Enero (0) a Diciembre (11) en bucle
+          const next = (state.periodIndex + 1) % 12;
+          setPeriod(next);
+        }, 2300);
+      }
+    }
+
+    function stopPlayback() {
+      if (!state.isPlaying) return;
+      state.isPlaying = false;
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+      dom.playIcon.classList.remove("hidden");
+      dom.pauseIcon.classList.add("hidden");
+      dom.playBtnText.textContent = "Reproducir";
+      dom.playPauseBtn.classList.replace("bg-amber-600", "bg-[#1E40AF]");
+      dom.playPauseBtn.classList.replace("hover:bg-amber-700", "hover:bg-[#1D4ED8]");
+    }
+
+    // =========================================================================
+    // 5. INICIALIZACIÓN Y RENDERIZADO DEL MAPA MUNDIAL (D3.JS + TOPOJSON)
+    // =========================================================================
+    let svg, gMap, gCountries, gSingaporePatch, gMarkers, gLabels;
+
+    async function initMap() {
+      const width = dom.mapWrapper.clientWidth || 960;
+      const height = dom.mapWrapper.clientHeight || 540;
+
+      svg = d3.select("#worldMapSvg")
+        .attr("viewBox", `0 0 ${width} ${height}`)
+        .attr("preserveAspectRatio", "xMidYMid meet");
+
+      // Definición de filtro de sombra suave para etiquetas tipográficas
+      const defs = svg.append("defs");
+      const filter = defs.append("filter")
+        .attr("id", "labelShadow")
+        .attr("x", "-20%")
+        .attr("y", "-20%")
+        .attr("width", "140%")
+        .attr("height", "140%");
+      filter.append("feDropShadow")
+        .attr("dx", "0")
+        .attr("dy", "1")
+        .attr("stdDeviation", "1.4")
+        .attr("flood-color", "#0F172A")
+        .attr("flood-opacity", "0.14");
+
+      gMap = svg.append("g").attr("class", "map-viewport");
+      gCountries = gMap.append("g").attr("class", "countries-layer");
+      gSingaporePatch = gMap.append("g").attr("class", "singapore-patch-layer");
+      gMarkers = gMap.append("g").attr("class", "markers-layer");
+      gLabels = gMap.append("g").attr("class", "labels-layer");
+
+      // Proyección Natural Earth / Mercator equilibrada
+      state.projection = d3.geoNaturalEarth1()
+        .scale(width / 5.4)
+        .translate([width / 2, height / 1.88]);
+
+      state.pathGenerator = d3.geoPath().projection(state.projection);
+
+      // Comportamiento de Zoom y Paneo
+      state.zoomBehavior = d3.zoom()
+        .scaleExtent([1, 14])
+        .on("zoom", (event) => {
+          state.currentTransform = event.transform;
+          gMap.attr("transform", event.transform);
+          updateScaleDependentElements(event.transform.k);
+        });
+
+      svg.call(state.zoomBehavior);
+
+      try {
+        const topoData = await d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");
+        const allCountries = topojson.feature(topoData, topoData.objects.countries).features;
+        // Excluir Antártida (ISO 010) para optimizar encuadre visual
+        state.worldFeatures = allCountries.filter(f => normalizeIso(f.id) !== "010");
+
+        gCountries.selectAll("path")
+          .data(state.worldFeatures)
+          .enter()
+          .append("path")
+          .attr("class", "country-path cursor-pointer")
+          .attr("d", state.pathGenerator)
+          .attr("fill", PALETTE.INACTIVE.countryFill)
+          .attr("stroke", PALETTE.INACTIVE.countryStroke)
+          .attr("stroke-width", 0.6)
+          .on("mousemove", handleCountryHover)
+          .on("mouseleave", hideTooltip)
+          .on("click", handleCountryClick);
+
+        // Polígono / círculo territorial visible para Singapur (ISO 702),
+        // dado que en TopoJSON 110m es demasiado pequeño para verse coloreado
+        const [sgX, sgY] = state.projection([103.8198, 1.3521]);
+        gSingaporePatch.append("circle")
+          .attr("id", "singaporeCountryCircle")
+          .attr("cx", sgX)
+          .attr("cy", sgY)
+          .attr("r", 7.5)
+          .attr("fill", PALETTE.INACTIVE.countryFill)
+          .attr("stroke", PALETTE.INACTIVE.countryStroke)
+          .attr("stroke-width", 1)
+          .attr("opacity", 0.35)
+          .attr("class", "cursor-pointer transition-colors duration-300")
+          .on("mousemove", (event) => {
+            const sgEvents = getFilteredEvents().filter(e => e.iso === "702");
+            if (sgEvents.length > 0) {
+              showTooltip(event, `
+                <div class="font-bold text-white mb-1">Singapur (${sgEvents.length} ${sgEvents.length === 1 ? 'acción' : 'acciones'})</div>
+                <div class="text-slate-300">${sgEvents.map(e => `• [${e.o}] ${e.f}`).join('<br/>')}</div>
+              `);
+            }
+          })
+          .on("mouseleave", hideTooltip)
+          .on("click", () => {
+            const sgEvents = getFilteredEvents().filter(e => e.iso === "702");
+            if (sgEvents.length > 0) {
+              openDetailCard("Singapur", "Acciones en Singapur", sgEvents);
+            }
+          });
+
+        dom.mapLoader.classList.add("hidden");
+        updateDashboard();
+      } catch (error) {
+        console.error("Error cargando TopoJSON:", error);
+        dom.mapLoader.innerHTML = `
+          <div class="text-center p-4 max-w-sm">
+            <p class="text-sm font-bold text-red-600 mb-1">No se pudo cargar la capa cartográfica externa</p>
+            <p class="text-xs text-slate-500">Verifica tu conexión a internet para descargar world-atlas TopoJSON.</p>
+          </div>
+        `;
+      }
+    }
+
+    // Mantiene legibles los puntos, trazos y tipografía al hacer zoom
+    function updateScaleDependentElements(k) {
+      if (!gCountries) return;
+      gCountries.selectAll("path").attr("stroke-width", 0.65 / Math.sqrt(k));
+
+      gMarkers.selectAll(".marker-group").each(function(d) {
+        const g = d3.select(this);
+        const [x, y] = state.projection([d.lon, d.lat]);
+        g.attr("transform", `translate(${x}, ${y}) scale(${1 / Math.pow(k, 0.68)})`);
+      });
+
+      gLabels.selectAll(".map-label-group").each(function(d) {
+        const g = d3.select(this);
+        const [x, y] = state.projection([d.lon, d.lat]);
+        g.attr("transform", `translate(${x}, ${y}) scale(${1 / Math.pow(k, 0.72)})`);
+      });
+    }
+
+    // =========================================================================
+    // 6. ACTUALIZACIÓN INTEGRAL DE MAPA, ETIQUETAS Y PANEL LATERAL
+    // =========================================================================
+    function updateDashboard() {
+      const filtered = getFilteredEvents();
+      const periodObj = PERIODS[state.periodIndex];
+
+      // 1. Actualizar KPIs
+      const argCount = filtered.filter(e => e.o === "ARGENPROM").length;
+      const dnpCount = filtered.filter(e => e.o === "DNPEX").length;
+      const uniqueCountries = new Set(filtered.map(e => e.iso)).size;
+
+      dom.kpiTotal.textContent = filtered.length;
+      dom.kpiArgenprom.textContent = argCount;
+      dom.kpiDnpex.textContent = dnpCount;
+      dom.kpiCountries.textContent = uniqueCountries;
+      dom.mobileKpiCount.textContent = filtered.length;
+      dom.sidebarCountBadge.textContent = filtered.length;
+      dom.sidebarSubtitle.textContent = `Período: ${periodObj.label}`;
+
+      // 2. Re-renderizar pills de meses (para actualizar contadores según filtros de sector/origen)
+      renderMonthPills();
+
+      // 3. Mapear estado de actividad por país (ISO 3 dígitos)
+      const countryActivity = new Map();
+      filtered.forEach(ev => {
+        if (!countryActivity.has(ev.iso)) {
+          countryActivity.set(ev.iso, { argenprom: 0, dnpex: 0, events: [] });
+        }
+        const entry = countryActivity.get(ev.iso);
+        if (ev.o === "ARGENPROM") entry.argenprom++;
+        if (ev.o === "DNPEX") entry.dnpex++;
+        entry.events.push(ev);
+      });
+
+      // 4. Colorear polígonos de países en el mapa
+      if (gCountries) {
+        gCountries.selectAll("path")
+          .attr("fill", d => {
+            const iso = normalizeIso(d.id);
+            const info = countryActivity.get(iso);
+            if (!info) return PALETTE.INACTIVE.countryFill;
+            if (info.argenprom > 0 && info.dnpex > 0) return PALETTE.BOTH.countryFill;
+            if (info.argenprom > 0) return PALETTE.ARGENPROM.countryFill;
+            return PALETTE.DNPEX.countryFill;
+          })
+          .attr("stroke", d => {
+            const iso = normalizeIso(d.id);
+            const info = countryActivity.get(iso);
+            if (!info) return PALETTE.INACTIVE.countryStroke;
+            if (info.argenprom > 0 && info.dnpex > 0) return PALETTE.BOTH.countryStroke;
+            if (info.argenprom > 0) return PALETTE.ARGENPROM.countryStroke;
+            return PALETTE.DNPEX.countryStroke;
+          });
+
+        // Actualizar parche visual de Singapur (ISO 702)
+        const sgInfo = countryActivity.get("702");
+        const sgCircle = d3.select("#singaporeCountryCircle");
+        if (!sgCircle.empty()) {
+          if (!sgInfo) {
+            sgCircle
+              .attr("fill", PALETTE.INACTIVE.countryFill)
+              .attr("stroke", PALETTE.INACTIVE.countryStroke)
+              .attr("opacity", 0.25);
+          } else {
+            const pal = (sgInfo.argenprom > 0 && sgInfo.dnpex > 0)
+              ? PALETTE.BOTH
+              : (sgInfo.argenprom > 0 ? PALETTE.ARGENPROM : PALETTE.DNPEX);
+            sgCircle
+              .attr("fill", pal.countryFill)
+              .attr("stroke", pal.countryStroke)
+              .attr("opacity", 0.95);
+          }
+        }
+      }
+
+      // 5. Dibujar puntos de ciudades y tipografía con Responsable + Nombre de acción
+      renderCityMarkersAndLabels(filtered);
+
+      // 6. Actualizar Panel Lateral Derecho
+      renderSidebarList(filtered);
+    }
+
+    function renderCityMarkersAndLabels(filteredEvents) {
+      if (!gMarkers || !gLabels || !state.projection) return;
+
+      const locationGroups = groupEventsByLocation(filteredEvents);
+      const k = state.currentTransform.k || 1;
+
+      // Limpiar capas anteriores
+      gMarkers.selectAll("*").remove();
+      gLabels.selectAll("*").remove();
+
+      // Ordenar grupos de norte a sur para calcular desplazamientos verticales anti-solapamiento de etiquetas
+      const projectedGroups = locationGroups.map(g => {
+        const [x, y] = state.projection([g.lon, g.lat]);
+        return { ...g, x, y, labelOffsetY: 0, labelSide: "right" };
+      }).sort((a, b) => a.y - b.y);
+
+      // Algoritmo ligero de dispersión vertical para etiquetas cercanas en pantalla
+      for (let i = 0; i < projectedGroups.length; i++) {
+        const curr = projectedGroups[i];
+        // Si está muy a la derecha del mapa (ej. Japón / Corea / Filipinas), orientar etiqueta a la izquierda
+        if (curr.lon > 118) {
+          curr.labelSide = "left";
+        }
+        for (let j = 0; j < i; j++) {
+          const prev = projectedGroups[j];
+          const dx = Math.abs(curr.x - prev.x);
+          const dy = Math.abs((curr.y + curr.labelOffsetY) - (prev.y + prev.labelOffsetY));
+          if (dx < 115 && dy < 24) {
+            curr.labelOffsetY += 24;
+          }
+        }
+      }
+
+      // Renderizar Puntos (Marcadores de ciudad)
+      const markerSelection = gMarkers.selectAll(".marker-group")
+        .data(projectedGroups, d => d.key)
+        .enter()
+        .append("g")
+        .attr("class", "marker-group cursor-pointer")
+        .attr("transform", d => `translate(${d.x}, ${d.y}) scale(${1 / Math.pow(k, 0.68)})`)
+        .on("mousemove", (event, d) => handleMarkerHover(event, d))
+        .on("mouseleave", hideTooltip)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          const title = d.city === "A definir" ? `${d.country} (Ciudad a definir)` : `${d.city}, ${d.country}`;
+          openDetailCard(d.country, title, d.events);
+        });
+
+      // Halo pulsante
+      markerSelection.append("circle")
+        .attr("class", "marker-pulse")
+        .attr("r", d => d.events.length > 1 ? 9 : 7.5)
+        .attr("fill", d => PALETTE[d.status].markerHalo);
+
+      // Círculo principal del punto
+      markerSelection.append("circle")
+        .attr("r", d => d.events.length > 1 ? 6.5 : 5.2)
+        .attr("fill", d => PALETTE[d.status].markerFill)
+        .attr("stroke", "#FFFFFF")
+        .attr("stroke-width", 1.8);
+
+      // Si hay múltiples acciones en la misma ciudad en ese período, mostrar número dentro del punto
+      markerSelection.filter(d => d.events.length > 1)
+        .append("text")
+        .attr("text-anchor", "middle")
+        .attr("dy", "0.34em")
+        .attr("fill", "#FFFFFF")
+        .attr("font-size", "8.5px")
+        .attr("font-weight", "800")
+        .text(d => d.events.length);
+
+      // Renderizar Tipografía sobre el mapa (Responsable + Nombre de la acción)
+      if (state.showLabels) {
+        const labelGroups = gLabels.selectAll(".map-label-group")
+          .data(projectedGroups, d => d.key)
+          .enter()
+          .append("g")
+          .attr("class", "map-label-group")
+          .attr("transform", d => `translate(${d.x}, ${d.y}) scale(${1 / Math.pow(k, 0.72)})`);
+
+        labelGroups.each(function(d) {
+          const group = d3.select(this);
+          const isLeft = d.labelSide === "left";
+          const offsetX = isLeft ? -11 : 11;
+          const offsetY = d.labelOffsetY;
+
+          // Línea conectora sutil desde el punto hasta la etiqueta
+          group.append("polyline")
+            .attr("points", `0,0 ${isLeft ? -6 : 6},${offsetY} ${offsetX},${offsetY}`)
+            .attr("fill", "none")
+            .attr("stroke", PALETTE[d.status].countryStroke)
+            .attr("stroke-width", 1)
+            .attr("stroke-opacity", 0.65);
+
+          // Construir texto tipográfico: Responsable + Nombre de acción
+          const primaryEv = d.events[0];
+          const respText = d.status === "BOTH" ? "ARGENPROM + DNPEX" : primaryEv.o;
+          let actionTitle = primaryEv.f;
+          // Limpiar prefijo redundante en DNPEX para lectura limpia en mapa
+          if (primaryEv.o === "DNPEX") {
+            actionTitle = `Alimentos y Bebidas — ${d.country}`;
+          }
+          if (actionTitle.length > 30) {
+            actionTitle = actionTitle.slice(0, 28) + "…";
+          }
+          const extraSuffix = d.events.length > 1 ? ` (+${d.events.length - 1})` : "";
+          const cityTag = d.city === "A definir" ? `${d.country} (A def.)` : d.city;
+
+          const line1 = `${respText} · ${cityTag}`;
+          const line2 = `${actionTitle}${extraSuffix}`;
+
+          const approxCharWidth = 5.3;
+          const boxWidth = Math.max(line1.length, line2.length) * approxCharWidth + 14;
+          const boxHeight = 25;
+          const boxX = isLeft ? (offsetX - boxWidth) : offsetX;
+          const boxY = offsetY - boxHeight / 2;
+
+          // Píldora tipográfica blanca con borde institucional
+          group.append("rect")
+            .attr("x", boxX)
+            .attr("y", boxY)
+            .attr("width", boxWidth)
+            .attr("height", boxHeight)
+            .attr("rx", 5)
+            .attr("ry", 5)
+            .attr("fill", "rgba(255, 255, 255, 0.94)")
+            .attr("stroke", PALETTE[d.status].countryStroke)
+            .attr("stroke-width", 1)
+            .attr("filter", "url(#labelShadow)");
+
+          // Barra lateral de color institucional dentro de la etiqueta
+          group.append("rect")
+            .attr("x", isLeft ? (boxX + boxWidth - 3) : boxX)
+            .attr("y", boxY)
+            .attr("width", 3)
+            .attr("height", boxHeight)
+            .attr("rx", 1.5)
+            .attr("fill", PALETTE[d.status].markerFill);
+
+          // Línea 1: Responsable + Ciudad
+          group.append("text")
+            .attr("x", boxX + 7)
+            .attr("y", boxY + 9.5)
+            .attr("fill", PALETTE[d.status].textDark)
+            .attr("font-size", "7.8px")
+            .attr("font-weight", "800")
+            .attr("letter-spacing", "0.02em")
+            .text(line1);
+
+          // Línea 2: Nombre de la acción
+          group.append("text")
+            .attr("x", boxX + 7)
+            .attr("y", boxY + 19.5)
+            .attr("fill", "#0F172A")
+            .attr("font-size", "8.6px")
+            .attr("font-weight", "600")
+            .text(line2);
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. PANEL LATERAL DERECHO Y TARJETA DE DETALLE
+    // =========================================================================
+    function renderSidebarList(events) {
+      dom.eventsListContainer.innerHTML = "";
+
+      if (events.length === 0) {
+        dom.eventsListContainer.innerHTML = `
+          <div class="flex flex-col items-center justify-center text-center py-12 px-4">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="M21 21l-4.35-4.35"></path>
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-slate-700">Sin acciones para este filtro</p>
+            <p class="text-xs text-slate-500 mt-1">Prueba cambiando el mes en el deslizador superior o limpiando los filtros de sector/responsable.</p>
+          </div>
+        `;
+        return;
+      }
+
+      events.forEach(ev => {
+        const isArg = ev.o === "ARGENPROM";
+        const badgeStyle = isArg
+          ? "bg-[#EFF6FF] text-[#1E40AF] border-blue-200"
+          : "bg-[#FFFBEB] text-[#B45309] border-amber-200";
+        const dotColor = isArg ? "bg-[#1D4ED8]" : "bg-[#D97706]";
+        const isSelected = state.selectedEventId === ev.id;
+
+        const card = document.createElement("article");
+        card.className = `p-3 rounded-xl border transition cursor-pointer ${
+          isSelected
+            ? "bg-blue-50/60 border-[#1E40AF] ring-1 ring-[#1E40AF]"
+            : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70"
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-bold tracking-wide ${badgeStyle}">
+              <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+              ${ev.o}
+            </span>
+            <span class="text-[11px] font-medium text-slate-400">${ev.m}</span>
+          </div>
+
+          <h3 class="font-display font-bold text-xs sm:text-[13px] text-slate-900 leading-snug mb-1.5">
+            ${ev.f}
+          </h3>
+
+          <div class="space-y-1 text-[11px] text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <span class="font-medium text-slate-800">${formatCityName(ev)}</span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span>${formatEventDate(ev)}</span>
+            </div>
+
+            <div class="pt-1 flex flex-wrap items-center gap-1">
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium text-[10px]">
+                ${ev.s}
+              </span>
+              <span class="px-2 py-0.5 rounded-md bg-slate-100/70 text-slate-500 text-[10px]">
+                ${ev.ss}
+              </span>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener("click", () => {
+          stopPlayback();
+          state.selectedEventId = ev.id;
+          renderSidebarList(events);
+          focusOnLocation(ev.lon, ev.lat, 3.6);
+          const title = ev.ci === "A definir" ? `${ev.p} (Ciudad a definir)` : `${ev.ci}, ${ev.p}`;
+          const sameLocEvents = events.filter(item =>
+            Math.abs(item.lon - ev.lon) < 0.01 && Math.abs(item.lat - ev.lat) < 0.01
+          );
+          openDetailCard(ev.r, title, sameLocEvents);
+        });
+
+        dom.eventsListContainer.appendChild(card);
+      });
+    }
+
+    function openDetailCard(subtitle, title, events) {
+      dom.detailCardLocation.textContent = subtitle;
+      dom.detailCardHeader.textContent = title;
+      dom.detailCardList.innerHTML = "";
+
+      events.forEach(ev => {
+        const isArg = ev.o === "ARGENPROM";
+        const badgeClass = isArg
+          ? "bg-[#EFF6FF] text-[#1E40AF] border-blue-200"
+          : "bg-[#FFFBEB] text-[#B45309] border-amber-200";
+
+        const item = document.createElement("div");
+        item.className = "p-2.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs";
+        item.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeClass}">${ev.o}</span>
+            <span class="text-[10px] font-semibold text-slate-500">${ev.m}</span>
+          </div>
+          <p class="font-bold text-slate-900 leading-snug mb-1">${ev.f}</p>
+          <p class="text-[11px] text-slate-600">${formatEventDate(ev)}</p>
+          <p class="text-[10px] text-slate-500 mt-0.5">${ev.s} • ${ev.ss}</p>
+        `;
+        dom.detailCardList.appendChild(item);
+      });
+
+      dom.mapDetailCard.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 8. TOOLTIPS, ZOOM Y ENFOQUE REGIONAL
+    // =========================================================================
+    function handleCountryHover(event, d) {
+      const iso = normalizeIso(d.id);
+      const filtered = getFilteredEvents();
+      const countryEvents = filtered.filter(e => e.iso === iso);
+      if (countryEvents.length === 0) {
+        hideTooltip();
+        return;
+      }
+
+      const countryName = countryEvents[0].p;
+      const arg = countryEvents.filter(e => e.o === "ARGENPROM").length;
+      const dnp = countryEvents.filter(e => e.o === "DNPEX").length;
+
+      const listHtml = countryEvents.slice(0, 5).map(e =>
+        `<div class="truncate">• <span class="font-semibold ${e.o === 'ARGENPROM' ? 'text-blue-300' : 'text-amber-300'}">[${e.o}]</span> ${e.f}</div>`
+      ).join("");
+      const moreHtml = countryEvents.length > 5
+        ? `<div class="text-slate-400 italic mt-0.5">+ ${countryEvents.length - 5} acciones más...</div>`
+        : "";
+
+      showTooltip(event, `
+        <div class="font-display font-bold text-white text-xs mb-1">${countryName} (${countryEvents.length})</div>
+        <div class="flex gap-2 text-[10px] mb-1.5">
+          ${arg > 0 ? `<span class="px-1.5 py-0.5 rounded bg-blue-500/30 text-blue-200 font-semibold">ARGENPROM: ${arg}</span>` : ""}
+          ${dnp > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 font-semibold">DNPEX: ${dnp}</span>` : ""}
+        </div>
+        <div class="space-y-0.5 text-[11px] text-slate-200">${listHtml}${moreHtml}</div>
+      `);
+    }
+
+    function handleCountryClick(event, d) {
+      const iso = normalizeIso(d.id);
+      const countryEvents = getFilteredEvents().filter(e => e.iso === iso);
+      if (countryEvents.length === 0) return;
+      openDetailCard(countryEvents[0].r, `${countryEvents[0].p} (${countryEvents.length} acciones)`, countryEvents);
+    }
+
+    function handleMarkerHover(event, group) {
+      const cityLabel = group.city === "A definir"
+        ? `${group.country} (Ciudad a definir)`
+        : `${group.city}, ${group.country}`;
+
+      const itemsHtml = group.events.map(e => `
+        <div class="border-t border-slate-700/80 pt-1 mt-1 first:border-0 first:pt-0 first:mt-0">
+          <div class="text-[10px] font-bold ${e.o === 'ARGENPROM' ? 'text-blue-300' : 'text-amber-300'}">${e.o} • ${e.s}</div>
+          <div class="font-semibold text-white leading-tight">${e.f}</div>
+          <div class="text-[10px] text-slate-300">${formatEventDate(e)}</div>
+        </div>
+      `).join("");
+
+      showTooltip(event, `
+        <div class="font-display font-bold text-emerald-300 text-[11px] uppercase tracking-wide mb-1">${cityLabel}</div>
+        ${itemsHtml}
+      `);
+    }
+
+    function showTooltip(event, html) {
+      dom.mapTooltip.innerHTML = html;
+      dom.mapTooltip.classList.remove("hidden");
+
+      const pad = 14;
+      let left = event.clientX + pad;
+      let top = event.clientY + pad;
+
+      const rect = dom.mapTooltip.getBoundingClientRect();
+      if (left + rect.width > window.innerWidth - 10) {
+        left = event.clientX - rect.width - pad;
+      }
+      if (top + rect.height > window.innerHeight - 10) {
+        top = event.clientY - rect.height - pad;
+      }
+
+      dom.mapTooltip.style.left = `${Math.max(8, left)}px`;
+      dom.mapTooltip.style.top = `${Math.max(8, top)}px`;
+    }
+
+    function hideTooltip() {
+      dom.mapTooltip.classList.add("hidden");
+    }
+
+    function focusOnLocation(lon, lat, scale = 3.2) {
+      if (!svg || !state.projection) return;
+      const width = dom.mapWrapper.clientWidth || 960;
+      const height = dom.mapWrapper.clientHeight || 540;
+      const [x, y] = state.projection([lon, lat]);
+
+      const transform = d3.zoomIdentity
+        .translate(width / 2 - x * scale, height / 2 - y * scale)
+        .scale(scale);
+
+      svg.transition()
+        .duration(650)
+        .call(state.zoomBehavior.transform, transform);
+    }
+
+    function focusOnRegion(regionKey) {
+      document.querySelectorAll(".region-btn").forEach(btn => {
+        const active = btn.dataset.region === regionKey;
+        btn.className = `region-btn px-2.5 py-1 rounded-lg transition cursor-pointer ${
+          active ? "bg-slate-900 text-white font-semibold" : "text-slate-600 hover:bg-slate-100"
+        }`;
+      });
+
+      if (regionKey === "WORLD") {
+        svg.transition().duration(600).call(state.zoomBehavior.transform, d3.zoomIdentity);
+      } else if (regionKey === "AMERICAS") {
+        focusOnLocation(-72, 8, 1.9);
+      } else if (regionKey === "EUROPE") {
+        focusOnLocation(10, 47, 3.6);
+      } else if (regionKey === "ASIA") {
+        focusOnLocation(98, 25, 2.35);
+      }
+    }
+
+    // =========================================================================
+    // 9. EVENT LISTENERS DE INTERFAZ Y RESPONSIVIDAD
+    // =========================================================================
+    dom.monthSlider.addEventListener("input", (e) => {
+      stopPlayback();
+      setPeriod(parseInt(e.target.value, 10));
+    });
+
+    dom.prevMonthBtn.addEventListener("click", () => {
+      stopPlayback();
+      setPeriod(state.periodIndex - 1);
+    });
+
+    dom.nextMonthBtn.addEventListener("click", () => {
+      stopPlayback();
+      setPeriod(state.periodIndex + 1);
+    });
+
+    dom.playPauseBtn.addEventListener("click", togglePlayback);
+
+    document.querySelectorAll(".origin-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.originFilter = btn.dataset.origin;
+        document.querySelectorAll(".origin-btn").forEach(b => {
+          const active = b.dataset.origin === state.originFilter;
+          b.classList.toggle("bg-white", active);
+          b.classList.toggle("text-slate-900", active);
+          b.classList.toggle("shadow-xs", active);
+          b.classList.toggle("font-semibold", active);
+          b.classList.toggle("text-slate-600", !active);
+        });
+        updateDashboard();
+      });
+    });
+
+    dom.sectorFilter.addEventListener("change", (e) => {
+      state.sectorFilter = e.target.value;
+      updateDashboard();
+    });
+
+    dom.searchInput.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      updateDashboard();
+    });
+
+    dom.toggleLabelsBtn.addEventListener("click", () => {
+      state.showLabels = !state.showLabels;
+      dom.labelToggleState.textContent = state.showLabels ? "ON" : "OFF";
+      dom.toggleLabelsBtn.classList.toggle("bg-blue-50/70", state.showLabels);
+      dom.toggleLabelsBtn.classList.toggle("text-[#1E40AF]", state.showLabels);
+      dom.toggleLabelsBtn.classList.toggle("border-blue-200", state.showLabels);
+      dom.toggleLabelsBtn.classList.toggle("bg-slate-100", !state.showLabels);
+      dom.toggleLabelsBtn.classList.toggle("text-slate-600", !state.showLabels);
+      dom.toggleLabelsBtn.classList.toggle("border-slate-200", !state.showLabels);
+      renderCityMarkersAndLabels(getFilteredEvents());
+    });
+
+    document.querySelectorAll(".region-btn").forEach(btn => {
+      btn.addEventListener("click", () => focusOnRegion(btn.dataset.region));
+    });
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => {
+      svg.transition().duration(300).call(state.zoomBehavior.scaleBy, 1.5);
+    });
+
+    document.getElementById("zoomOutBtn").addEventListener("click", () => {
+      svg.transition().duration(300).call(state.zoomBehavior.scaleBy, 0.67);
+    });
+
+    document.getElementById("zoomResetBtn").addEventListener("click", () => {
+      focusOnRegion("WORLD");
+    });
+
+    dom.closeDetailCardBtn.addEventListener("click", () => {
+      dom.mapDetailCard.classList.add("hidden");
+      state.selectedEventId = null;
+      renderSidebarList(getFilteredEvents());
+    });
+
+    // Atajos de teclado (Flechas Izquierda/Derecha para avanzar o retroceder meses)
+    document.addEventListener("keydown", (e) => {
+      if (document.activeElement === dom.searchInput) return;
+      if (e.key === "ArrowRight") {
+        stopPlayback();
+        setPeriod(state.periodIndex + 1);
+      } else if (e.key === "ArrowLeft") {
+        stopPlayback();
+        setPeriod(state.periodIndex - 1);
+      }
+    });
+
+    // Redimensionado fluido del mapa
+    let resizeTimeout;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        if (!svg || !state.worldFeatures.length) return;
+        const width = dom.mapWrapper.clientWidth || 960;
+        const height = dom.mapWrapper.clientHeight || 540;
+        svg.attr("viewBox", `0 0 ${width} ${height}`);
+        state.projection.scale(width / 5.4).translate([width / 2, height / 1.88]);
+        state.pathGenerator = d3.geoPath().projection(state.projection);
+        gCountries.selectAll("path").attr("d", state.pathGenerator);
+
+        const [sgX, sgY] = state.projection([103.8198, 1.3521]);
+        d3.select("#singaporeCountryCircle").attr("cx", sgX).attr("cy", sgY);
+
+        renderCityMarkersAndLabels(getFilteredEvents());
+        updateScaleDependentElements(state.currentTransform.k);
+      }, 180);
+    });
+
+    // Arranque inicial
+    window.addEventListener("DOMContentLoaded", () => {
+      renderMonthPills();
+      initMap();
+    });
+  </script>
+</body>
+</html>
